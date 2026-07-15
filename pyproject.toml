@@ -1,0 +1,81 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "offnadir-delta"
+description = "Official Python SDK for the Off-Nadir Delta geospatial event-intelligence API and MCP server."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.9"
+authors = [{ name = "Off-Nadir Lab" }]
+keywords = [
+    "geospatial",
+    "osint",
+    "geoint",
+    "satellite",
+    "event-intelligence",
+    "mcp",
+    "stac",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: GIS",
+    "Typing :: Typed",
+]
+dependencies = [
+    "httpx>=0.24,<1",
+    "pydantic>=2,<3",
+]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://offnadir-delta.com"
+Documentation = "https://offnadir-delta.com/docs/api"
+Source = "https://github.com/Off-Nadir-Lab/offnadir-delta-sdk"
+Issues = "https://github.com/Off-Nadir-Lab/offnadir-delta-sdk/issues"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7",
+    "pytest-asyncio>=0.23",
+    "respx>=0.20",
+    "mypy>=1.8",
+    "ruff>=0.4",
+]
+
+[tool.hatch.version]
+path = "src/offnadir_delta/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/offnadir_delta"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+# Note: "UP" (pyupgrade) is intentionally omitted. It rewrites Optional[X] -> X | None
+# and List -> list, but this package targets Python 3.9 where Pydantic v2 evaluates those
+# annotations at runtime and PEP 604 unions (X | None) fail to eval. Keep typing.* forms.
+select = ["E", "F", "I", "B", "W"]
+
+[tool.mypy]
+python_version = "3.9"
+strict = true
+warn_unused_ignores = true
+plugins = ["pydantic.mypy"]
