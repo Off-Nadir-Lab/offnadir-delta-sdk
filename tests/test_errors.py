@@ -7,6 +7,8 @@ from offnadir_delta.errors import (
     AuthenticationError,
     InsufficientTokensError,
     InvalidRequestError,
+    NotAssessedError,
+    NotObservableError,
     PermissionDeniedError,
     RateLimitError,
 )
@@ -38,6 +40,31 @@ def test_403_plan_gate(client):
 
 
 @respx.mock
+def test_403_carries_the_plan_denial(client):
+    denial = {"code": "plan_limit", "decision": "watches.active",
+              "required_plan": {"id": "starter", "name": "Starter"},
+              "limit": 3, "used": 3, "message": "Your plan allows 3 active watches; you have 3."}
+    respx.get(f"{BASE_URL}/api/v1/signals").mock(
+        return_value=httpx.Response(403, json={"error": denial["message"], "code": "forbidden",
+                                               "denial": denial})
+    )
+    with pytest.raises(PermissionDeniedError) as exc:
+        client.signals.list()
+    assert exc.value.denial == denial
+    assert exc.value.denial["required_plan"]["id"] == "starter"
+
+
+@respx.mock
+def test_403_without_a_plan_reason_has_no_denial(client):
+    respx.get(f"{BASE_URL}/api/v1/signals").mock(
+        return_value=httpx.Response(403, json={"error": "Forbidden", "code": "forbidden"})
+    )
+    with pytest.raises(PermissionDeniedError) as exc:
+        client.signals.list()
+    assert exc.value.denial is None
+
+
+@respx.mock
 def test_402_insufficient_tokens_details(client):
     respx.get(f"{BASE_URL}/api/v1/signals").mock(
         return_value=httpx.Response(
@@ -64,6 +91,41 @@ def test_400_invalid_input(client):
     )
     with pytest.raises(InvalidRequestError):
         client.imagery.search(bbox=[0, 0, 1, 1])
+
+
+@respx.mock
+def test_422_not_observable(client):
+    respx.post(f"{BASE_URL}/api/v1/assess").mock(
+        return_value=httpx.Response(
+            422,
+            json={
+                "error": "Signal 8f2a1c44-9b3e-4d1a-8f6c-2f0b7d9e5a31 is not satellite-observable",
+                "code": "NOT_OBSERVABLE",
+            },
+        )
+    )
+    with pytest.raises(NotObservableError) as exc:
+        client.intelligence.assess("8f2a1c44-9b3e-4d1a-8f6c-2f0b7d9e5a31")
+    assert exc.value.status_code == 422
+    assert exc.value.code == "NOT_OBSERVABLE"
+
+
+@respx.mock
+def test_422_not_assessed_is_not_a_not_observable_verdict(client):
+    respx.post(f"{BASE_URL}/api/v1/assess").mock(
+        return_value=httpx.Response(
+            422,
+            json={
+                "error": "Signal c065f7ff has no collection assessment yet "
+                "(not necessarily unobservable)",
+                "code": "NOT_ASSESSED",
+            },
+        )
+    )
+    with pytest.raises(NotAssessedError) as exc:
+        client.intelligence.assess("c065f7ff-f221-478d-87af-f2018fa59a24")
+    assert not isinstance(exc.value, NotObservableError)
+    assert exc.value.code == "NOT_ASSESSED"
 
 
 @respx.mock

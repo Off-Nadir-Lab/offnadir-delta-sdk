@@ -7,14 +7,35 @@ as the REST client (static API-key mode). Interactive OAuth 2.1 connections
 (e.g. from claude.ai) are handled by MCP hosts directly and are out of scope
 here.
 
-Tools: ``query_signals``, ``query_stats``, ``query_hotspots``,
-``search_imagery``, ``assess_weather_observability`` (optical-viewing outlook;
-only listed when the server has a commercial weather licence), ``get_world_brief``,
-``get_usage``, ``assess_signal`` (Pro), ``ask_analyst`` (Pro).
+Tools (MCP serves the conversational subset — 22 tools, 23 with the weather licence):
+``query_signals`` (digest rows, 50 per page at most), ``get_event_thread``,
+``query_developments``, ``get_world_brief``, ``search_imagery`` (digest scenes),
+``plan_event_imagery``, ``rank_imaging_priority``, ``predict_satellite_passes``,
+``assess_weather_observability`` (only listed when the server has a commercial weather
+licence), ``assess_signal`` (metered), ``ask_analyst`` (metered), ``get_analyst_job``,
+the Watchlist tools ``list_watches``, ``list_notifications`` (what changed, with read state —
+reading does not mark anything read), ``get_watch``, ``create_watch``, ``update_watch``,
+``delete_watch`` and ``add_note`` (free), ``search_entities``, ``get_entity`` and
+``get_related_events`` (the relations recorded for one event — 1 token each),
+``get_vessel`` (where a warship, aircraft type or ground unit was reported — free), and ``get_usage``. What each
+tool may do follows the key owner's plan (a refusal carries ``denial`` naming the plan
+that opens it), and metered calls spend tokens. ``ask_analyst`` is hybrid-async: a long
+run returns a ``job_id`` — fetch it with ``get_analyst_job`` or call again with the same
+``idempotencyKey`` (no second charge).
+
+List tools return digests plus ``full_records`` — the same query as a REST URL and an SDK
+call. Everything else is on the REST client, not MCP: monitored areas
+(``client.monitoring``), standing orders (``client.standing_orders``), saved layer sets and
+uploads (``client.workspace``), elevation and terrain (``client.elevation``,
+``client.terrain``), index series (``client.index_series``), ship detection
+(``client.ships``), note deletion
+(``client.watches.delete_note``), marking notifications read
+(``client.notifications.mark_read``) and the observability survey
+(``client.collection.observability``). A call to one of those over MCP returns
+``code: "api_only"`` naming its REST operation.
 Resources: ``brief://latest``, ``brief://{date}``, ``signals://schema``,
-``usage://current``, ``imagery://collections``.
-Prompts: ``daily-situation-briefing``, ``assess-top-signal``, ``aoi-watch``,
-``market-exposure-check``.
+``usage://current``, ``status://current``, ``watch://{watch_id}``.
+The server serves no prompts.
 """
 
 from __future__ import annotations
@@ -26,12 +47,13 @@ from typing import Any, Mapping, Optional
 import httpx
 
 from ._transport import build_headers, wrap_transport_error
+from ._version import __version__
 from .errors import APIStatusError, OffnadirError
 
 DEFAULT_MCP_URL = "https://offnadir-delta.com/api/v1/mcp"
 PROTOCOL_VERSION = "2025-06-18"
 _ENV_KEYS = ("OFFNADIR_DELTA_API_KEY", "OFFNADIR_API_KEY")
-_CLIENT_INFO = {"name": "offnadir-delta-python", "version": "0.1.0"}
+_CLIENT_INFO = {"name": "offnadir-delta-python", "version": __version__}
 
 
 def _resolve_api_key(api_key: Optional[str]) -> str:
@@ -106,7 +128,7 @@ class McpClient(_McpBase):
         with McpClient(api_key="ond_...") as mcp:
             mcp.initialize()
             print([t["name"] for t in mcp.list_tools()])
-            result = mcp.call_tool("query_signals", {"bbox": [22, 44, 40, 53], "days": 7})
+            result = mcp.call_tool("query_signals", {"bbox": [22, 44, 40, 53], "recency": "24h"})
     """
 
     def __init__(
@@ -153,12 +175,6 @@ class McpClient(_McpBase):
 
     def read_resource(self, uri: str) -> Any:
         return self.request("resources/read", {"uri": uri})
-
-    def list_prompts(self) -> Any:
-        return self.request("prompts/list").get("prompts", [])
-
-    def get_prompt(self, name: str, arguments: Optional[Mapping[str, Any]] = None) -> Any:
-        return self.request("prompts/get", {"name": name, "arguments": dict(arguments or {})})
 
     def close(self) -> None:
         if self._owns_http:
@@ -218,12 +234,6 @@ class AsyncMcpClient(_McpBase):
 
     async def read_resource(self, uri: str) -> Any:
         return await self.request("resources/read", {"uri": uri})
-
-    async def list_prompts(self) -> Any:
-        return (await self.request("prompts/list")).get("prompts", [])
-
-    async def get_prompt(self, name: str, arguments: Optional[Mapping[str, Any]] = None) -> Any:
-        return await self.request("prompts/get", {"name": name, "arguments": dict(arguments or {})})
 
     async def close(self) -> None:
         if self._owns_http:

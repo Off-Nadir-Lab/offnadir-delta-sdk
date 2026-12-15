@@ -1,0 +1,174 @@
+{
+  "name": "Off-Nadir Delta: daily natural disaster collection",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "2d07ed4c-7b67-5f5e-b0cf-7d273297f8c3",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "56983bd4-f4a8-525a-bcdf-fcb2b514f7ff",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "Collect natural disasters reported or measured in the last 24 hours worldwide with query_signals (categories ['natural_disaster'], limit 10). For the two with the highest GEOINT score, open get_event_thread and give what happened, where, when, the casualties if stated, and the sources behind them.",
+        "options": {
+          "systemMessage": "=The current time is {{ $now.toUTC().toISO() }}. You answer with the Off-Nadir Delta tools only. Keep what an official body or a measurement confirmed apart from what is only reported, and say which is which. Name each event with its event id and its date. If a tool says a field is locked by the plan or was clamped, say so instead of treating the value as absent. Call get_usage once if the token balance decides what to do next. Stop after the answer; do not repeat calls you have already made.",
+          "maxIterations": 10
+        }
+      },
+      "id": "cceb5ab6-ccdc-585c-8a3a-da5c2ef22c29",
+      "name": "Delta agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-haiku-4-5"
+        },
+        "options": {
+          "maxTokensToSample": 2000
+        }
+      },
+      "id": "22efc804-6aed-509f-8850-b200673790a3",
+      "name": "Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        180,
+        220
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "endpointUrl": "https://offnadir-delta.com/api/v1/mcp",
+        "serverTransport": "httpStreamable",
+        "authentication": "bearerAuth",
+        "include": "selected",
+        "includeTools": [
+          "get_usage",
+          "query_signals",
+          "get_event_thread"
+        ],
+        "options": {}
+      },
+      "id": "c4d9d8d8-3d90-58a6-aba4-2bf67f792cf3",
+      "name": "Off-Nadir Delta MCP",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.4,
+      "position": [
+        380,
+        220
+      ],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "",
+          "name": "Off-Nadir Delta API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Off-Nadir Delta: Collect the natural disasters of the last day, worldwide.\n\n1. **Off-Nadir Delta MCP** node: create a *Bearer Auth* credential with your API key (`ond_...`, from https://offnadir-delta.com/account/api) as the token.\n2. **Chat Model** node: add your Anthropic API key, or swap the node for another chat model.\n3. Click *Execute workflow* (the *Run now* trigger) to try it, then *Publish* to run it on the schedule.\n\nThe MCP node exposes only the read-only tools this job needs. Each run costs model tokens and a few Off-Nadir Delta tokens.",
+        "height": 300,
+        "width": 420
+      },
+      "id": "eb0c804c-ca79-5414-b97c-c63762a2197d",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -80
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Delta agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Delta agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Delta agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Off-Nadir Delta MCP": {
+      "ai_tool": [
+        [
+          {
+            "node": "Delta agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

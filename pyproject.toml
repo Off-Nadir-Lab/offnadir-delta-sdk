@@ -1,10 +1,17 @@
 [build-system]
-requires = ["hatchling"]
+# Pinned below the release that emits `Metadata-Version: 2.5`.
+#
+# 2026-08-15: an unpinned hatchling produced 2.5, which twine refused to upload
+# ("'2.5' is not a valid metadata version") — the publish failed after npm and the MCP registry had
+# already gone out. Metadata 2.4 is what PyPI and every current installer accept, and pinning the
+# build backend is what makes the artifact reproducible instead of dependent on the day it was built.
+# Raise this only after checking that the resulting METADATA parses with the twine in use.
+requires = ["hatchling>=1.21,<1.28"]
 build-backend = "hatchling.build"
 
 [project]
 name = "offnadir-delta"
-description = "Official Python SDK for the Off-Nadir Delta geospatial event-intelligence API and MCP server."
+description = "Official Python SDK for Off-Nadir Delta, an AI-ready OSINT and satellite GEOINT platform: evidence for the next decision."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -73,6 +80,9 @@ target-version = "py39"
 # and List -> list, but this package targets Python 3.9 where Pydantic v2 evaluates those
 # annotations at runtime and PEP 604 unions (X | None) fail to eval. Keep typing.* forms.
 select = ["E", "F", "I", "B", "W"]
+# E501 (line length) is not enforced: long docstrings and test payloads are fine here, and ruff's own
+# default rule set leaves it out too. This config also runs as CI in the public SDK repository.
+ignore = ["E501"]
 
 [tool.mypy]
 python_version = "3.9"

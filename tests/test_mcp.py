@@ -39,12 +39,12 @@ def test_call_tool_payload():
         )
     )
     with _mcp() as mcp:
-        mcp.call_tool("query_signals", {"bbox": [22, 44, 40, 53], "days": 7})
+        mcp.call_tool("query_signals", {"bbox": [22, 44, 40, 53], "recency": "24h"})
 
     body = json.loads(route.calls.last.request.content)
     assert body["method"] == "tools/call"
     assert body["params"]["name"] == "query_signals"
-    assert body["params"]["arguments"]["days"] == 7
+    assert body["params"]["arguments"]["recency"] == "24h"
     # Auth + protocol headers present.
     assert route.calls.last.request.headers["x-api-key"] == API_KEY
     assert route.calls.last.request.headers["mcp-protocol-version"] == "2025-06-18"

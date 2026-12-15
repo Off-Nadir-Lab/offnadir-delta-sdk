@@ -121,8 +121,22 @@ def parse_response(response: httpx.Response) -> dict[str, Any]:
     )
 
 
-def should_retry(status_code: int, attempt: int, max_retries: int) -> bool:
-    return attempt < max_retries and status_code in _RETRY_STATUSES
+#: Longest ``Retry-After`` the client waits out by itself. A plan's daily API allowance answers 429 with
+#: the seconds until the next UTC day — sleeping through that would hang the caller for hours, so a
+#: longer hint raises :class:`RateLimitError` (with ``retry_after`` and ``denial``) instead.
+MAX_RETRY_AFTER_SECONDS = 60.0
+
+
+def should_retry(
+    status_code: int, attempt: int, max_retries: int, response: Optional[httpx.Response] = None
+) -> bool:
+    if attempt >= max_retries or status_code not in _RETRY_STATUSES:
+        return False
+    if status_code == 429 and response is not None:
+        hint = _retry_after_seconds(response)
+        if hint is not None and hint > MAX_RETRY_AFTER_SECONDS:
+            return False
+    return True
 
 
 def retry_delay(response: httpx.Response, attempt: int) -> float:
@@ -147,3 +161,26 @@ def normalize_bbox(bbox: Optional[Sequence[float]]) -> Optional[list[float]]:
     if len(values) != 4:
         raise ValueError("bbox must be [min_lon, min_lat, max_lon, max_lat]")
     return [float(v) for v in values]
+
+
+def points_param(points: Any) -> Optional[str]:
+    """``[{"id": "Q-08", "lat": -2.19, "lon": -79.88}, (-0.74, -90.31)]`` → ``"Q-08:-2.19,-79.88;-0.74,-90.31"``.
+
+    Each point is a mapping with ``lat``/``lon`` (and an optional ``id``) or a ``(lat, lon)`` pair. A string
+    already in that form is sent as-is (the MCP ``full_records`` hand-off writes it that way). The server checks
+    the values and names a malformed point in its 400. Shared by ``points`` (passes) and ``event_points`` (imagery).
+    """
+    if points is None:
+        return None
+    if isinstance(points, str):
+        return points
+    parts = []
+    for p in points:
+        if isinstance(p, dict):
+            pid = p.get("id")
+            coords = f"{p.get('lat')},{p.get('lon')}"
+            parts.append(f"{pid}:{coords}" if pid not in (None, "") else coords)
+        else:
+            lat, lon = p
+            parts.append(f"{lat},{lon}")
+    return ";".join(parts)

@@ -1,0 +1,234 @@
+app:
+  description: Runs on a schedule, calls the Off-Nadir Delta MCP server with read-only tools, and writes the answer. Register the MCP server with the server identifier offnadir-delta first.
+  icon: 🛰️
+  icon_background: '#FFFFFF'
+  icon_type: emoji
+  mode: workflow
+  name: 'Off-Nadir Delta: daily natural disaster collection'
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/agent:0.0.52@3642f03f1c6316f3f9129fe483213bb80345923962ec3e53a6ba311fdd8d9b6f
+    version: null
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/anthropic:0.3.44@04229a412f564ab4bdb5043c096dcde35dfc397b8e233ebc53192f026459c525
+    version: null
+kind: app
+site:
+  chat_color_theme: null
+  chat_color_theme_inverted: false
+  copyright: null
+  custom_disclaimer: ''
+  default_language: en-US
+  description: Runs on a schedule, calls the Off-Nadir Delta MCP server with read-only tools, and writes the answer. Register the MCP server with the server identifier offnadir-delta first.
+  icon: 🛰️
+  icon_background: '#FFFFFF'
+  icon_type: emoji
+  input_placeholder: null
+  privacy_policy: null
+  show_workflow_steps: true
+  title: 'Off-Nadir Delta: daily natural disaster collection'
+  use_icon_as_answer_icon: false
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload: {}
+    sensitive_word_avoidance:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: trigger-schedule
+        targetType: code
+      id: schedule-source-clock-target
+      source: schedule
+      sourceHandle: source
+      target: clock
+      targetHandle: target
+      type: custom
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: agent
+      id: clock-source-agent-target
+      source: clock
+      sourceHandle: source
+      target: agent
+      targetHandle: target
+      type: custom
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: agent
+        targetType: end
+      id: agent-source-output-target
+      source: agent
+      sourceHandle: source
+      target: output
+      targetHandle: target
+      type: custom
+    nodes:
+    - data:
+        config:
+          mode: visual
+          frequency: daily
+          timezone: UTC
+          visual_config:
+            monthly_days:
+            - 1
+            on_minute: 0
+            time: 6:00 AM
+            weekdays:
+            - mon
+        frequency: daily
+        mode: visual
+        timezone: UTC
+        title: Schedule
+        type: trigger-schedule
+        visual_config:
+          monthly_days:
+          - 1
+          on_minute: 0
+          time: 6:00 AM
+          weekdays:
+          - mon
+      height: 90
+      id: schedule
+      position:
+        x: 80
+        y: 200
+      positionAbsolute:
+        x: 80
+        y: 200
+      type: custom
+      width: 244
+    - data:
+        code: "from datetime import datetime, timezone\n\n\ndef main() -> dict:\n    return {\"now\": datetime.now(timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")}\n"
+        code_language: python3
+        outputs:
+          now:
+            children: null
+            type: string
+        title: Current time
+        type: code
+        variables: []
+      height: 90
+      id: clock
+      position:
+        x: 380
+        y: 200
+      positionAbsolute:
+        x: 380
+        y: 200
+      type: custom
+      width: 244
+    - data:
+        agent_parameters:
+          instruction:
+            type: mixed
+            value: The current time is {{#clock.now#}}. You answer with the Off-Nadir Delta tools only. Keep what an official body or a measurement confirmed apart from what is only reported, and say which is which. Name each event with its event id and its date. If a tool says a field is locked by the plan or was clamped, say so instead of treating the value as absent. Call get_usage once if the token balance decides what to do next. Stop after the answer; do not repeat calls you have already made.
+          maximum_iterations:
+            type: constant
+            value: 10
+          model:
+            type: constant
+            value:
+              completion_params:
+                max_tokens: 2000
+              mode: chat
+              model: claude-haiku-4-5-20251001
+              model_type: llm
+              provider: langgenius/anthropic/anthropic
+              type: model-selector
+          query:
+            type: mixed
+            value: Collect natural disasters reported or measured in the last 24 hours worldwide with query_signals (categories ['natural_disaster'], limit 10). For the two with the highest GEOINT score, open get_event_thread and give what happened, where, when, the casualties if stated, and the sources behind them.
+          tools:
+            type: constant
+            value:
+            - enabled: true
+              extra:
+                description: ''
+              parameters: {}
+              provider_name: offnadir-delta
+              provider_show_name: Off-Nadir Delta
+              settings: {}
+              tool_description: ''
+              tool_label: get_usage
+              tool_name: get_usage
+              type: mcp
+            - enabled: true
+              extra:
+                description: ''
+              parameters: {}
+              provider_name: offnadir-delta
+              provider_show_name: Off-Nadir Delta
+              settings: {}
+              tool_description: ''
+              tool_label: query_signals
+              tool_name: query_signals
+              type: mcp
+            - enabled: true
+              extra:
+                description: ''
+              parameters: {}
+              provider_name: offnadir-delta
+              provider_show_name: Off-Nadir Delta
+              settings: {}
+              tool_description: ''
+              tool_label: get_event_thread
+              tool_name: get_event_thread
+              type: mcp
+        agent_strategy_label: FunctionCalling
+        agent_strategy_name: function_calling
+        agent_strategy_provider_name: langgenius/agent/agent
+        title: Delta agent
+        tool_node_version: '2'
+        type: agent
+      height: 90
+      id: agent
+      position:
+        x: 680
+        y: 200
+      positionAbsolute:
+        x: 680
+        y: 200
+      type: custom
+      width: 244
+    - data:
+        outputs:
+        - value_selector:
+          - agent
+          - text
+          value_type: string
+          variable: answer
+        title: Output
+        type: end
+      height: 90
+      id: output
+      position:
+        x: 980
+        y: 200
+      positionAbsolute:
+        x: 980
+        y: 200
+      type: custom
+      width: 244
+    viewport:
+      x: 0
+      y: 0
+      zoom: 1
+  rag_pipeline_variables: []

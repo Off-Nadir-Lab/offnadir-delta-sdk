@@ -20,14 +20,52 @@ from ._transport import (
 )
 from .errors import OffnadirError
 from .resources.brief import AsyncBriefResource, BriefResource
+from .resources.c_band_radio_interference import (
+    AsyncCBandRadioInterferenceResource,
+    CBandRadioInterferenceResource,
+)
+from .resources.collection import AsyncCollectionResource, CollectionResource
+from .resources.cyclone_exposures import AsyncCycloneExposuresResource, CycloneExposuresResource
+from .resources.developments import AsyncDevelopmentsResource, DevelopmentsResource
+from .resources.elevation import AsyncElevationResource, ElevationResource
+from .resources.entities import AsyncEntitiesResource, EntitiesResource
+from .resources.facility_heat_changes import (
+    AsyncFacilityHeatChangesResource,
+    FacilityHeatChangesResource,
+)
 from .resources.imagery import AsyncImageryResource, ImageryResource
+from .resources.index_series import AsyncIndexSeriesResource, IndexSeriesResource
 from .resources.intelligence import (
     AsyncIntelligenceResource,
     IntelligenceResource,
 )
+from .resources.monitoring import AsyncMonitoringResource, MonitoringResource
+from .resources.nav_warnings import AsyncNavWarningsResource, NavWarningsResource
+from .resources.nightlight_anomalies import (
+    AsyncNightlightAnomaliesResource,
+    NightlightAnomaliesResource,
+)
+from .resources.notifications import AsyncNotificationsResource, NotificationsResource
+from .resources.quake_exposures import AsyncQuakeExposuresResource, QuakeExposuresResource
+from .resources.satellite_pass import AsyncSatellitePassResource, SatellitePassResource
+from .resources.ships import AsyncShipsResource, ShipsResource
 from .resources.signals import AsyncSignalsResource, SignalsResource
+from .resources.so2_anomalies import AsyncSo2AnomaliesResource, So2AnomaliesResource
+from .resources.standing_orders import (
+    AsyncStandingOrdersResource,
+    StandingOrdersResource,
+)
+from .resources.status import AsyncStatusResource, StatusResource
+from .resources.terrain import AsyncTerrainResource, TerrainResource
+from .resources.thermal_anomalies import AsyncThermalAnomaliesResource, ThermalAnomaliesResource
+from .resources.transit_anomalies import AsyncTransitAnomaliesResource, TransitAnomaliesResource
 from .resources.usage import AsyncUsageResource, UsageResource
+from .resources.verify_card import AsyncVerifyCardResource, VerifyCardResource
+from .resources.version import AsyncVersionResource, VersionResource
+from .resources.vessels import AsyncVesselsResource, VesselsResource
+from .resources.watches import AsyncWatchesResource, WatchesResource
 from .resources.weather import AsyncWeatherResource, WeatherResource
+from .resources.workspace import AsyncWorkspaceResource, WorkspaceResource
 
 DEFAULT_BASE_URL = "https://offnadir-delta.com"
 DEFAULT_TIMEOUT = 30.0
@@ -60,7 +98,7 @@ class Client:
         from offnadir_delta import Client
 
         with Client(api_key="ond_...") as client:
-            page = client.signals.list(bbox=[22, 44, 40, 53], days=7)
+            page = client.signals.list(bbox=[22, 44, 40, 53], recency="24h")
             for signal in page.signals:
                 print(signal.title, signal.severity_score)
     """
@@ -86,8 +124,34 @@ class Client:
         self.imagery = ImageryResource(self)
         self.weather = WeatherResource(self)
         self.usage = UsageResource(self)
+        self.satellite_pass = SatellitePassResource(self)
+        self.verify_card = VerifyCardResource(self)
+        self.status = StatusResource(self)
         self.brief = BriefResource(self)
         self.intelligence = IntelligenceResource(self)
+        self.collection = CollectionResource(self)
+        self.developments = DevelopmentsResource(self)
+        self.standing_orders = StandingOrdersResource(self)
+        self.workspace = WorkspaceResource(self)
+        self.version = VersionResource(self)
+        self.elevation = ElevationResource(self)
+        self.terrain = TerrainResource(self)
+        self.monitoring = MonitoringResource(self)
+        self.watches = WatchesResource(self)
+        self.notifications = NotificationsResource(self)
+        self.entities = EntitiesResource(self)
+        self.vessels = VesselsResource(self)
+        self.nav_warnings = NavWarningsResource(self)
+        self.thermal_anomalies = ThermalAnomaliesResource(self)
+        self.transit_anomalies = TransitAnomaliesResource(self)
+        self.nightlight_anomalies = NightlightAnomaliesResource(self)
+        self.so2_anomalies = So2AnomaliesResource(self)
+        self.facility_heat_changes = FacilityHeatChangesResource(self)
+        self.c_band_radio_interference = CBandRadioInterferenceResource(self)
+        self.quake_exposures = QuakeExposuresResource(self)
+        self.cyclone_exposures = CycloneExposuresResource(self)
+        self.index_series = IndexSeriesResource(self)
+        self.ships = ShipsResource(self)
 
     def _request(
         self,
@@ -119,7 +183,7 @@ class Client:
             if (
                 retry
                 and not response.is_success
-                and should_retry(response.status_code, attempt, self._max_retries)
+                and should_retry(response.status_code, attempt, self._max_retries, response)
             ):
                 time.sleep(retry_delay(response, attempt))
                 attempt += 1
@@ -147,7 +211,7 @@ class AsyncClient:
 
         async def main():
             async with AsyncClient(api_key="ond_...") as client:
-                page = await client.signals.list(bbox=[22, 44, 40, 53], days=7)
+                page = await client.signals.list(bbox=[22, 44, 40, 53], recency="24h")
                 print(len(page.signals))
 
         asyncio.run(main())
@@ -173,8 +237,34 @@ class AsyncClient:
         self.imagery = AsyncImageryResource(self)
         self.weather = AsyncWeatherResource(self)
         self.usage = AsyncUsageResource(self)
+        self.satellite_pass = AsyncSatellitePassResource(self)
+        self.verify_card = AsyncVerifyCardResource(self)
+        self.status = AsyncStatusResource(self)
         self.brief = AsyncBriefResource(self)
         self.intelligence = AsyncIntelligenceResource(self)
+        self.collection = AsyncCollectionResource(self)
+        self.developments = AsyncDevelopmentsResource(self)
+        self.standing_orders = AsyncStandingOrdersResource(self)
+        self.workspace = AsyncWorkspaceResource(self)
+        self.version = AsyncVersionResource(self)
+        self.elevation = AsyncElevationResource(self)
+        self.terrain = AsyncTerrainResource(self)
+        self.monitoring = AsyncMonitoringResource(self)
+        self.watches = AsyncWatchesResource(self)
+        self.notifications = AsyncNotificationsResource(self)
+        self.entities = AsyncEntitiesResource(self)
+        self.vessels = AsyncVesselsResource(self)
+        self.nav_warnings = AsyncNavWarningsResource(self)
+        self.thermal_anomalies = AsyncThermalAnomaliesResource(self)
+        self.transit_anomalies = AsyncTransitAnomaliesResource(self)
+        self.nightlight_anomalies = AsyncNightlightAnomaliesResource(self)
+        self.so2_anomalies = AsyncSo2AnomaliesResource(self)
+        self.facility_heat_changes = AsyncFacilityHeatChangesResource(self)
+        self.c_band_radio_interference = AsyncCBandRadioInterferenceResource(self)
+        self.quake_exposures = AsyncQuakeExposuresResource(self)
+        self.cyclone_exposures = AsyncCycloneExposuresResource(self)
+        self.index_series = AsyncIndexSeriesResource(self)
+        self.ships = AsyncShipsResource(self)
 
     async def _request(
         self,
@@ -206,7 +296,7 @@ class AsyncClient:
             if (
                 retry
                 and not response.is_success
-                and should_retry(response.status_code, attempt, self._max_retries)
+                and should_retry(response.status_code, attempt, self._max_retries, response)
             ):
                 await asyncio.sleep(retry_delay(response, attempt))
                 attempt += 1

@@ -1,0 +1,178 @@
+{
+  "name": "Off-Nadir Delta: weekly geopolitical risk note",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "2e4beb55-69df-55de-95e1-e5c35e84d1ff",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "5a53132d-cd8b-500a-b1cc-c676990d1ed2",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "Write a short risk note on armed conflict and security events in Sudan over the last 7 days. Use query_signals with countries ['SD'], the categories armed_conflict, kinetic and military_activity and limit 20, then query_developments with bbox [21.8, 8.6, 38.6, 23.2] (Sudan) and the same categories for what changed. List the three most significant events with date, place, what happened and how sure the record is, then one line on the trend.",
+        "options": {
+          "systemMessage": "=The current time is {{ $now.toUTC().toISO() }}. You answer with the Off-Nadir Delta tools only. Keep what an official body or a measurement confirmed apart from what is only reported, and say which is which. Name each event with its event id and its date. If a tool says a field is locked by the plan or was clamped, say so instead of treating the value as absent. Call get_usage once if the token balance decides what to do next. Stop after the answer; do not repeat calls you have already made.",
+          "maxIterations": 10
+        }
+      },
+      "id": "3bd4e2d8-d392-5003-a4d1-2f1b5e0cf7d9",
+      "name": "Delta agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-haiku-4-5"
+        },
+        "options": {
+          "maxTokensToSample": 2000
+        }
+      },
+      "id": "9f55d0a2-b053-5566-98e7-752ed855e3db",
+      "name": "Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        180,
+        220
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "endpointUrl": "https://offnadir-delta.com/api/v1/mcp",
+        "serverTransport": "httpStreamable",
+        "authentication": "bearerAuth",
+        "include": "selected",
+        "includeTools": [
+          "get_usage",
+          "query_signals",
+          "query_developments",
+          "get_event_thread"
+        ],
+        "options": {}
+      },
+      "id": "a334ede6-c1ab-5cd7-911f-d3f479b461ab",
+      "name": "Off-Nadir Delta MCP",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.4,
+      "position": [
+        380,
+        220
+      ],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "",
+          "name": "Off-Nadir Delta API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Off-Nadir Delta: A periodic risk note on conflict and security events in one country.\n\n1. **Off-Nadir Delta MCP** node: create a *Bearer Auth* credential with your API key (`ond_...`, from https://offnadir-delta.com/account/api) as the token.\n2. **Chat Model** node: add your Anthropic API key, or swap the node for another chat model.\n3. Click *Execute workflow* (the *Run now* trigger) to try it, then *Publish* to run it on the schedule.\n\nThe MCP node exposes only the read-only tools this job needs. Each run costs model tokens and a few Off-Nadir Delta tokens.",
+        "height": 300,
+        "width": 420
+      },
+      "id": "a9034c71-f55e-563d-84a7-31b80e9f463e",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -80
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Delta agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Delta agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Delta agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Off-Nadir Delta MCP": {
+      "ai_tool": [
+        [
+          {
+            "node": "Delta agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

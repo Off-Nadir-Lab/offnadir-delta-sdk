@@ -19,6 +19,7 @@ __all__ = [
     "PermissionDeniedError",
     "InvalidRequestError",
     "NotFoundError",
+    "NotObservableError",
     "InsufficientTokensError",
     "RateLimitError",
     "APIError",
@@ -89,7 +90,18 @@ class AuthenticationError(APIStatusError):
 
 
 class PermissionDeniedError(APIStatusError):
-    """403 — the key's plan lacks access (e.g. LLM tools require the Pro plan)."""
+    """403 — the key owner's plan does not include this, or a plan limit was reached.
+
+    When the plan refused it, :attr:`denial` says which decision refused it, whether it is not
+    included (``"plan_required"``) or a limit was reached (``"plan_limit"``), and the cheapest plan
+    that opens it (``required_plan``, ``None`` when no plan does).
+    """
+
+    @property
+    def denial(self) -> Optional[Mapping[str, Any]]:
+        """The plan refusal from the error body (``None`` for a 403 that is not about the plan)."""
+        d = (self.body or {}).get("denial")
+        return d if isinstance(d, Mapping) else None
 
 
 class InvalidRequestError(APIStatusError):
@@ -98,6 +110,26 @@ class InvalidRequestError(APIStatusError):
 
 class NotFoundError(APIStatusError):
     """404 — the requested resource does not exist."""
+
+
+class NotObservableError(APIStatusError):
+    """422 — the signal has no satellite-imageable footprint.
+
+    Raised by ``intelligence.assess`` *before* any token charge: an assessment
+    of a not-observable signal would yield only a generic answer, so the API
+    rejects it up front. No tokens are spent on a request that raises this.
+    """
+
+
+class NotAssessedError(APIStatusError):
+    """422 — whether the signal is satellite-observable has not been assessed yet.
+
+    Raised by ``intelligence.assess`` *before* any token charge. Unlike
+    :class:`NotObservableError` this is not a verdict that the event leaves no
+    visible mark: the collection assessment simply has not been made (or the
+    one on record is unreliable). Retry once the event is re-read. No tokens are
+    spent on a request that raises this.
+    """
 
 
 class InsufficientTokensError(APIStatusError):
@@ -115,12 +147,23 @@ class InsufficientTokensError(APIStatusError):
 
 
 class RateLimitError(APIStatusError):
-    """429 — too many requests. See :attr:`retry_after` for the server's hint."""
+    """429 — too many requests. See :attr:`retry_after` for the server's hint.
+
+    When the key owner's plan allowance is used up (calls per minute or per UTC day), :attr:`denial`
+    names the limit (``decision`` is ``"api.requests_per_minute"`` or ``"api.requests_per_day"``),
+    the ``limit``, and the cheapest plan that raises it (``required_plan``, ``None`` on the largest plan).
+    """
 
     def __init__(self, message: str, *, retry_after: Optional[float] = None, **kwargs: Any) -> None:
         super().__init__(message, **kwargs)
         #: Seconds to wait before retrying, from the ``Retry-After`` header.
         self.retry_after = retry_after
+
+    @property
+    def denial(self) -> Optional[Mapping[str, Any]]:
+        """The plan allowance that refused the call (``None`` for a 429 that is not about the plan)."""
+        d = (self.body or {}).get("denial")
+        return d if isinstance(d, Mapping) else None
 
 
 class APIError(APIStatusError):
@@ -134,6 +177,8 @@ _CODE_MAP: dict[str, type[APIStatusError]] = {
     "invalid_input": InvalidRequestError,
     "invalid_parameters": InvalidRequestError,
     "not_found": NotFoundError,
+    "not_observable": NotObservableError,
+    "not_assessed": NotAssessedError,
     "insufficient_tokens": InsufficientTokensError,
     "rate_limit_exceeded": RateLimitError,
 }
@@ -144,6 +189,7 @@ _STATUS_MAP: dict[int, type[APIStatusError]] = {
     402: InsufficientTokensError,
     403: PermissionDeniedError,
     404: NotFoundError,
+    422: NotObservableError,
     429: RateLimitError,
 }
 
@@ -181,3 +227,11 @@ def error_from_response(
     if cls is RateLimitError:
         return RateLimitError(message, retry_after=retry_after, **kwargs)
     return cls(message, **kwargs)
+
+
+class WebhookSignatureError(OffnadirError):
+    """A webhook delivery failed verification.
+
+    The ``X-Delta-Signature`` header is missing or malformed, the signature does not match the body,
+    or its timestamp is outside the tolerance (see :func:`offnadir_delta.verify_webhook`).
+    """

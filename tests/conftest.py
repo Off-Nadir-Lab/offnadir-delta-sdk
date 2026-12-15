@@ -29,9 +29,8 @@ def signals_page():
             "bbox": [22.0, 44.0, 40.0, 53.0],
             "categories": None,
             "markets": None,
-            "min_severity": 5.0,
-            "escalating": True,
-            "sort": "severity",
+            "min_geoint_level": 4,
+            "sort": "geoint",
             "count": 2,
             "next_cursor": None,
             "has_more": False,
@@ -39,23 +38,26 @@ def signals_page():
         },
         "signals": [
             {
-                "id": 111,
-                "event_date": "2026-07-11",
+                "id": "8f2a1c44-9b3e-4d1a-8f6c-2f0b7d9e5a31",
+                "occurred_at": "2026-07-11T04:10:00Z",
                 "category": "conflict",
                 "title": "Strike reported",
                 "lat": 50.4,
                 "lng": 30.5,
-                # severity/goldstein come back as ints; models widen to float.
+                # severity comes back as an int; the model widens it to float.
                 "severity_score": 7,
-                "goldstein_scale": -8,
                 "cross_border_risk": True,
                 # AI-enrichment fields are strings / lists in production, not bool/number.
                 "confidence": "high",
                 "infrastructure_target": "civilian infrastructure",
                 "market_impact": ["defense"],
-                "actors": {"actor1": "A", "actor2": "B"},
+                "actors": ["A", "B"],
                 "collection": {"rs_level": "GSD<1m", "rs_niirs": "NIIRS 5"},
             },
-            {"id": 112, "title": "Second event", "severity_score": 6.1},
+            {
+                "id": "2c9d5e10-7b6a-4f3e-9a1d-5e8c0b2f4a67",
+                "title": "Second event",
+                "severity_score": 6.1,
+            },
         ],
     }
