@@ -28,6 +28,17 @@ class TokenInfo(_Model):
 
     charged: float
     remaining: Optional[float] = None
+    #: The period's allowance, and how much of it was used before and after this call.
+    allocation: Optional[float] = None
+    used_before: Optional[float] = None
+    used_after: Optional[float] = None
+    #: True when a stored answer was returned without a new charge.
+    cached: Optional[bool] = None
+    #: ``charged``, ``cached`` or ``pending``.
+    charge_status: Optional[str] = None
+    charge_reason: Optional[str] = None
+    #: Analyst runs only: the ceiling fixed when the run was accepted.
+    maximum_promised: Optional[float] = None
 
 
 class Casualties(_Model):
@@ -208,7 +219,8 @@ class Signal(_Model):
     #: (``developments.thread(id, as_of=...)`` gives the changes recorded by then). Empty when nothing was withheld.
     as_of_withheld: Optional[List[str]] = None
     #: Only with ``as_of``: fields that could not be recounted at ``as_of`` and keep today's value —
-    #: ``reporting.distinct_hosts`` when reports joined after ``as_of``. Empty when every field is the value at ``as_of`` or withheld.
+    #: when reports joined after ``as_of``, ``reporting.distinct_hosts``, ``title`` and ``summary`` (they may have been
+    #: rewritten from those later reports). Empty when every field is the value at ``as_of`` or withheld.
     as_of_today_values: Optional[List[str]] = None
 
     location: Optional[str] = None
@@ -223,8 +235,10 @@ class Signal(_Model):
     #: How far the point may be off, in km (a radius around ``lat``/``lng``). 10-60 km when the point was
     #: moved along a distance and bearing the reporting gave from a named town (``geo_status`` is
     #: ``displaced_from_landmark``); otherwise the representative radius of ``location_level``.
-    #: For ``named_waterway`` it is half the strait's or canal's extent. None when there is no point,
-    #: or for country / admin1 (no finite radius).
+    #: For ``named_waterway`` it is half the strait's or canal's extent, or the full extent when the
+    #: reports say only a direction from it ("south of the Strait of Hormuz"); for a county or district
+    #: (``stage_reason`` is ``located_to_named_county``) half its extent. None when there is no
+    #: point, or for country / admin1 (no finite radius).
     precision_km: Optional[float] = None
     #: What the point is: ``epicenter`` (the earthquake epicentre from the seismic feed),
     #: ``measured_point`` (the point a measurement gave), ``facility`` (the named facility),
@@ -232,7 +246,7 @@ class Signal(_Model):
     #: (the town the reporting named as where an earthquake shook hardest, not the epicentre), ``offset_from_place``
     #: (moved from a named town along the distance and bearing the reporting gave) or
     #: ``area_centroid`` (the centre of an area; the reporting named a finer place that could not
-    #: be placed — see ``unresolved_place``) or ``named_waterway`` (the centre of the strait or canal the
+    #: be placed — see ``unresolved_place`` — or named only a county or district) or ``named_waterway`` (the centre of the strait or canal the
     #: reporting named; the event can be anywhere in it, or beside it when the reports say only a
     #: direction from it — see ``precision_km``). None when there is no point or it is not yet recorded.
     point_basis: Optional[str] = None
@@ -436,6 +450,9 @@ class SignalsMeta(_Model):
     #: ``total`` is None unless ``basis`` is ``counted`` (None is not zero); ``places`` maps an
     #: event id to the names inside the bbox.
     named_place: Optional[Dict[str, Any]] = None
+    #: ``{basis, total, shown, unplaced_total, collected_since, note}`` for ``declared_targets``. ``total`` is None
+    #: unless ``basis`` is ``counted`` (None is not zero). None with ``watch_id``.
+    declared_targets: Optional[Dict[str, Any]] = None
     #: What the bbox holds relative to the corpus: ``{bbox_area_share, worldwide, global_available,
     #: global_capped, global_basis, earlier, earlier_basis, terms, terms_basis, hints}``. On an empty
     #: page, ``earlier`` counts the SAME query widened back to the earliest day the plan can read
@@ -465,6 +482,34 @@ class SignalsMeta(_Model):
     reporting_scope: Optional[Dict[str, Any]] = None
 
 
+class DeclaredTarget(_Model):
+    """A target a government or armed group, as reported, said it will or may attack.
+
+    A statement, not an event: no threat level, and not an official advisory."""
+
+    speaker: str
+    speaker_side: Optional[str] = None
+    target_name: str
+    target_kind: Optional[str] = None
+    target_place: Optional[str] = None
+    target_country: Optional[str] = None
+    condition: Optional[str] = None
+    #: One sentence written by Delta, not a quotation.
+    statement: Optional[str] = None
+    #: The named target; None when it cannot be placed (never a country or capital stand-in).
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    place_level: Optional[str] = None
+    entity_id: Optional[str] = None
+    #: When the first and latest articles came out, not when the words were spoken.
+    first_reported_at: Optional[str] = None
+    last_reported_at: Optional[str] = None
+    report_count: Optional[int] = None
+    distinct_hosts: Optional[int] = None
+    #: Up to 5 articles; None on plans without event sources.
+    source_urls: Optional[List[str]] = None
+
+
 class SignalsPage(_Model):
     meta: SignalsMeta
     signals: List[Signal] = []
@@ -476,6 +521,9 @@ class SignalsPage(_Model):
     #: names a place inside it, such as one town of a wide storm. The first 10; not included when
     #: iterating the page. A named place is not shown to have been damaged.
     named_place_signals: List[Signal] = []
+    #: Targets a government or armed group said it will or may attack, apart from the events and not
+    #: in their counts. The latest 20; not included when iterating the page.
+    declared_targets: List[DeclaredTarget] = []
 
     def __iter__(self) -> Iterator[Signal]:  # type: ignore[override]
         return iter(self.signals)
@@ -561,6 +609,14 @@ class AggMeta(_Model):
     end_date: Optional[str] = None
     bbox: Optional[List[float]] = None
     categories: Optional[List[str]] = None
+    #: How your plan narrowed the range you asked for (``requested``, ``applied``, ``note``). None
+    #: when it was not narrowed.
+    window_clamp: Optional[Dict[str, Any]] = None
+    #: ``collection.priority`` only: the first-report floor that was applied (UTC). None when none was
+    #: asked for.
+    first_reported_since: Optional[str] = None
+    #: Analyst answers only: the run, readable again with ``client.intelligence.get_job``.
+    job_id: Optional[str] = None
     tokens: Optional[TokenInfo] = None
 
 
@@ -570,6 +626,9 @@ class Scene(_Model):
     id: Optional[str] = None
     collection: Optional[str] = None
     datetime: Optional[str] = None
+    #: When the catalogue listed the scene (UTC), usually hours after ``datetime``. None when the
+    #: source does not state it (``sentinel-1-rtc``, NISAR).
+    catalogued_at: Optional[str] = None
     bbox: Optional[List[float]] = None
     geometry: Optional[Dict[str, Any]] = None
     #: The catalogue's cloud cover (%) over the whole tile (~110 km for Sentinel-2),
@@ -626,13 +685,25 @@ class ImageryMeta(_Model):
     #: With ``event_points``: per place, ``scenes_covering``, ``local_cloud_measured`` and the clearest
     #: covering scene (``clearest_scene_id`` — kept in ``scenes`` — ``clearest_datetime``,
     #: ``clearest_cloud_cover``, and ``clearest_cloud_basis``: ``local`` around the place or ``tile``).
+    #: With an event date also ``post_scenes_covering`` and the newest post-event covering scene whatever
+    #: its cloud (``latest_post_scene_id`` — kept in ``scenes`` — ``latest_post_datetime``,
+    #: ``latest_post_cloud_cover``, ``latest_post_cloud_basis``); without an event date these are None.
     points: Optional[List[Dict[str, Any]]] = None
+    #: Which side of the event filled its catalogue page (``pre`` / ``post``), so that older or newer scenes may
+    #: exist that were not read. None when neither side did, or when the search was not split around an event.
+    catalog_truncated: Optional[Dict[str, bool]] = None
     #: Half the side (km) of the box ``local_cloud_cover`` is measured over. With ``event_points`` only.
     point_cloud_box_half_km: Optional[float] = None
     #: What this call searched: ``collections_searched`` (one collection per call),
     #: ``collections_not_searched``, ``commercial_archives_searched`` (always False) and a
     #: ``note``. ``has_post`` and the other pre/post verdicts answer for this scope only.
     search_scope: Optional[Dict[str, Any]] = None
+    #: With ``as_of``: the instant the search was answered at (UTC), what that means, and
+    #: ``{"not_yet_catalogued", "catalogue_time_unknown"}`` — scenes left out because they were
+    #: listed later, and scenes whose listing time is unknown.
+    as_of: Optional[str] = None
+    as_of_note: Optional[str] = None
+    as_of_scenes: Optional[Dict[str, int]] = None
     #: A pass of this collection that ended in the last 24 h, after the newest catalogued scene and
     #: inside the searched window — it may have been acquired and not yet be in the catalogue.
     #: ``last_pass_status``: ``possibly_awaiting_catalog_on_cycle`` (on the repeat this place is
@@ -1022,6 +1093,9 @@ class MonitoredAreaResponse(_Model):
     area: Optional[MonitoredArea] = None
     #: What measuring costs: ``create``, ``per_check_tokens``, ``per_scene_tokens``, ``note``.
     metering: Optional[Dict[str, Any]] = None
+    #: On create: the Watchlist entry the area joined. None if joining the Watchlist failed (the
+    #: area itself was still created).
+    watch_id: Optional[str] = None
 
 
 class Entity(_Model):
@@ -1040,6 +1114,19 @@ class Entity(_Model):
     #: Ports only: the UN/LOCODE recorded in Wikidata (e.g. ``"AEJEA"``). Empty when the
     #: registry holds no code for the row — not evidence that the port has none.
     unlocodes: Optional[List[str]] = None
+    #: The Wikidata item (e.g. ``"Q193257"``); None when the row is not linked to one.
+    wikidata_id: Optional[str] = None
+    #: How ``canonical`` was made when it is not the official name: ``transliteration`` or
+    #: ``machine_translation``. The original name is then in ``local_name``. None = official name.
+    name_basis: Optional[str] = None
+    local_name: Optional[str] = None
+    #: Local governments and First Nations in British Columbia only: the official kind, name and id,
+    #: and the regional district. None for other rows.
+    jurisdiction: Optional[Dict[str, Any]] = None
+    #: ``entities.search`` only: how the query matched the name — ``exact``, ``prefix`` or
+    #: ``partial``. A ``partial`` match only contains the text; it is not confirmed to be the place
+    #: you asked for.
+    match: Optional[str] = None
     #: Only on rows returned as a link: how the link was established.
     link_basis: Optional[str] = None
     confidence: Optional[float] = None
@@ -1470,7 +1557,11 @@ class EntityProfileResponse(_Model):
     #: physical event named it only as its subject), ``measured`` (a satellite measurement recorded
     #: near it — what was measured, not a report), ``within_boundary`` (a B.C. municipality or
     #: regional district: the event was placed inside its official boundary) or ``proximity`` (located within range, an
-    #: association only) — with ``link_basis`` / ``confidence`` / ``distance_m``.
+    #: association only) — with ``link_basis`` / ``confidence`` / ``distance_m``. Each also carries
+    #: ``first_reported_at``, ``last_reported_at`` and ``occurred_at`` / ``occurred_at_precision``
+    #: (the time the reporting gave; ``None`` when not stated or withheld on the plan). With
+    #: ``as_of``, ``as_of_withheld`` names the times withheld because they fall after it and
+    #: ``as_of_today_values`` names the title when it may have been rewritten since.
     events: Optional[List[Dict[str, Any]]] = None
     event_count: Optional[int] = None
     events_24h: Optional[int] = None
@@ -1481,6 +1572,10 @@ class EntityProfileResponse(_Model):
     #: (``readable_through``) and the plan that opens them (``required_plan``). ``None`` when
     #: nothing was left out.
     plan_lock: Optional[Dict[str, Any]] = None
+    #: The ``as_of`` the history was read at (UTC), and which values are as they stood then and
+    #: which are today's. ``None`` without ``as_of``.
+    as_of: Optional[str] = None
+    as_of_note: Optional[str] = None
     #: Only for the straits and canals where ship transits are measured: ``levels`` (newest
     #: first — ``as_of``, ``status`` usual/below/above, ``index`` (usual level = 100),
     #: ``change``, ``tanker_index``, ``revised``, and ``year_ago_index`` / ``usual_vs_year_ago`` /
@@ -1625,6 +1720,8 @@ class RelatedEventsResponse(_Model):
     #: Reports of the same event that were merged into it.
     merged_in: Optional[List[Dict[str, Any]]] = None
     accounting: Optional[Dict[str, Any]] = None
+    #: What your plan withheld and which plan opens it; None when nothing was withheld.
+    plan_lock: Optional[Dict[str, Any]] = None
 
 
 class Watch(_Model):
@@ -1659,6 +1756,13 @@ class Watch(_Model):
     #: ``named`` / ``nearby`` / ``country``; ``plan_lock`` counts the events reported today (UTC)
     #: that a plan without real-time leaves out of ``latest`` and ``count``).
     site: Optional[Dict[str, Any]] = None
+    #: Vessel watches: ``vessel_key``, ``name``, ``locked`` (your plan does not open it), the number
+    #: of ``observations`` in the last 30 days, how many are ``on_map``, and the ``latest``.
+    vessel: Optional[Dict[str, Any]] = None
+    #: Route watches: the ``route`` line, ``band_km``, ``triggers`` and the ``latest_trigger``.
+    route: Optional[Dict[str, Any]] = None
+    #: What the watch was created from, as recorded then. None when nothing was recorded.
+    seed_evidence: Optional[Any] = None
     latest_change: Optional[Dict[str, Any]] = None
     #: The named list this watch belongs to (``{"id", "name"}``), from ``watches.create_many``.
     list: Optional[Dict[str, Any]] = None
@@ -1666,6 +1770,9 @@ class Watch(_Model):
     #: ``title`` is a thread; one with a ``parent_id`` is a reply to it. Only the single-watch
     #: read fills this; the list read leaves it None.
     notes: Optional[List[Dict[str, Any]]] = None
+    #: When anything about this watch last changed. Only set when the list was read with
+    #: ``updated_since`` or a cursor.
+    changed_at: Optional[str] = None
 
 
 class WatchNoteResponse(_Model):
@@ -1830,6 +1937,11 @@ class WatchResponse(_Model):
     #: For event watches: the full event thread (timeline + sources); None otherwise.
     thread: Optional[Dict[str, Any]] = None
     already_existed: Optional[bool] = None
+    #: On create: the target was already watched and closed, and this call opened that watch again.
+    reopened: Optional[bool] = None
+    #: On a single-watch read that asked for the passes (metered): which satellites can image the
+    #: target, when, and whether an order is needed. None otherwise.
+    next_passes: Optional[Dict[str, Any]] = None
     #: Site watches on create: whether a measurement was created (``created``, ``metric``,
     #: ``reason`` when it was not, ``metering``).
     measurement: Optional[Dict[str, Any]] = None
@@ -2019,6 +2131,8 @@ class ImageryPlanStep(_Model):
     usable_count: Optional[int] = None
     #: ``ready`` / ``not_ready`` / ... for the SAR change-detection pair, when applicable.
     sar_pair_status: Optional[str] = None
+    #: With ``as_of``: the same counts as ``ImageryMeta.as_of_scenes``, for this collection.
+    as_of_scenes: Optional[Dict[str, int]] = None
     scene_ids: Optional[List[str]] = None
 
 
@@ -2075,6 +2189,13 @@ class PriorityTarget(_Model):
     #: high-resolution frame on its point often misses the site, so screen it with Sentinel-1/2
     #: and pin the site down before ordering.
     vhr_held_for_location: Optional[bool] = None
+    #: When the event was first reported. Before the window means older news still being covered.
+    first_reported_at: Optional[str] = None
+    #: When the event happened, as the reporting states it; ``occurred_at_unknown`` says why it is
+    #: ``None``: ``not_stated``, ``not_measured`` or ``withheld_by_plan``.
+    occurred_at: Optional[str] = None
+    occurred_at_precision: Optional[str] = None
+    occurred_at_unknown: Optional[str] = None
 
 
 class Priority(_Model):
@@ -2195,6 +2316,8 @@ class SatellitePass(_Model):
     duration_min: Optional[float] = None
     peak_elevation_deg: Optional[float] = None
     off_nadir_deg: Optional[float] = None
+    #: Incidence angle at the target at peak.
+    incidence_deg: Optional[float] = None
     ground_distance_km: Optional[float] = None
     direction: Optional[str] = None
     solar_elevation_deg: Optional[float] = None
@@ -2215,6 +2338,11 @@ class SatellitePass(_Model):
     effective_gsd: Optional[Dict[str, Any]] = None
     #: Starter and up, optical passes: forecast cloud area fraction at the pass time (MET Norway).
     cloud_forecast: Optional[Dict[str, Any]] = None
+    #: Whether the pass fits the cycle on which this place was recently acquired: ``state``
+    #: (``on_observed_cycle`` / ``not_on_observed_cycle`` / ``no_recent_acquisitions`` /
+    #: ``unchecked``), ``scene_datetime`` and ``lookback_days``. Read from past scenes, not from the
+    #: operator's acquisition plan.
+    acquisition_history: Optional[Dict[str, Any]] = None
 
 
 class EndedPass(SatellitePass):
@@ -2226,6 +2354,35 @@ class EndedPass(SatellitePass):
     status: Optional[str] = None
 
 
+class PassesMeta(AggMeta):
+    """What was computed, and the counts over the whole window."""
+
+    #: ``lat`` / ``lon`` of the one target (None with ``points``).
+    target: Optional[Dict[str, Any]] = None
+    window: Optional[Dict[str, Any]] = None
+    #: Every pass in the window, not only the ones listed. With ``points`` the counts are on each
+    #: point instead, and these are None.
+    total_passes: Optional[int] = None
+    by_family: Optional[Dict[str, int]] = None
+    families_considered: Optional[List[str]] = None
+    #: Every family this prediction can compute.
+    covered_families: Optional[List[str]] = None
+    #: Requested families it does not compute — their absence does not mean "no pass".
+    not_covered: Optional[List[str]] = None
+    satellites_evaluated: Optional[int] = None
+    #: The time the answer was recomputed for, with a note, when ``as_of`` was given.
+    as_of: Optional[str] = None
+    as_of_note: Optional[str] = None
+    #: Always True: geometric opportunities, not a booked collection.
+    geometry_only: Optional[bool] = None
+    acquisition_plan_verified: Optional[bool] = None
+    #: Families whose ``acquisition_history`` was checked.
+    acquisition_history_families: Optional[List[str]] = None
+    #: With ``points`` only: ``mode`` is ``"points"`` and ``points`` is how many were computed.
+    mode: Optional[str] = None
+    points: Optional[int] = None
+
+
 class PassesResponse(_Model):
     passes: List[SatellitePass] = []
     #: Passes left out of ``passes`` because they had already ended (newest first, at most 5,
@@ -2235,8 +2392,13 @@ class PassesResponse(_Model):
     #: With ``points=...`` only (``passes`` is then empty): one dict per point, in the order given —
     #: ``id``, ``target``, ``total_passes`` and ``by_family`` (every pass at that point),
     #: ``first_passes`` (the FIRST opportunity of each family, soonest first, same fields as a pass),
-    #: ``ended_passes``, ``today_events`` and their statuses.
+    #: ``ended_passes``, ``today_events`` and their statuses. A point sent with conditions also has
+    #: ``matches`` (``passes``, ``total``, ``by_family``,
+    #: ``first_by_family``, ``considered``, ``omitted``, ``criteria``, ``deadline_beyond_window``).
     points: List[Dict[str, Any]] = []
+    #: Only when a point has a delivery deadline: the delivery times each operator publishes, keyed by
+    #: ``family_key`` (``options`` in hours after acquisition, ``note``, ``source``).
+    delivery_terms: Optional[Dict[str, Dict[str, Any]]] = None
     #: The ordering layer: ``basis`` (``included`` | ``plan_locked``), ``plan_lock`` (the locked
     #: sections and the plan that opens them), ``today_events`` (events reported today within 50 km,
     #: each with the path to ``collection.plan``), statuses, notes and attribution.
@@ -2252,7 +2414,7 @@ class PassesResponse(_Model):
     note: Optional[str] = None
     attribution: Optional[Any] = None
     summary: Optional[str] = None
-    meta: Optional[AggMeta] = None
+    meta: Optional[PassesMeta] = None
 
     @property
     def tokens(self) -> Optional[TokenInfo]:

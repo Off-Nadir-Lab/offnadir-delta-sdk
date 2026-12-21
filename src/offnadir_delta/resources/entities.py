@@ -88,9 +88,17 @@ class EntitiesResource:
         data = self._client._request("GET", _ENTITIES, params=params)
         return EntitySearchResponse.model_validate(data)
 
-    def get(self, entity_id: str) -> EntityProfileResponse:
-        """One place, with every linked event and the basis of each link."""
-        data = self._client._request("GET", f"{_ENTITIES}/{entity_id}")
+    def get(self, entity_id: str, *, as_of: Optional[str] = None) -> EntityProfileResponse:
+        """One place, with every linked event and the basis of each link.
+
+        ``as_of``: read the place's history as it stood at this ISO 8601 date-time with a time
+        zone (e.g. ``"2026-12-13T13:00:00Z"``) — for a decision made at a past time. Only events
+        recorded by then are returned, newest first report first; report times after it are
+        withheld (``as_of_withheld``), and ``as_of_note`` says which values are today's. Needs
+        the date range on the plan (``PermissionDeniedError`` without it).
+        """
+        params = {"as_of": as_of} if as_of is not None else None
+        data = self._client._request("GET", f"{_ENTITIES}/{entity_id}", params=params)
         return EntityProfileResponse.model_validate(data)
 
     def related_events(self, event_id: str) -> RelatedEventsResponse:
@@ -143,8 +151,10 @@ class AsyncEntitiesResource:
         data = await self._client._request("GET", _ENTITIES, params=params)
         return EntitySearchResponse.model_validate(data)
 
-    async def get(self, entity_id: str) -> EntityProfileResponse:
-        data = await self._client._request("GET", f"{_ENTITIES}/{entity_id}")
+    async def get(self, entity_id: str, *, as_of: Optional[str] = None) -> EntityProfileResponse:
+        """One place (see ``EntitiesResource.get`` for ``as_of``)."""
+        params = {"as_of": as_of} if as_of is not None else None
+        data = await self._client._request("GET", f"{_ENTITIES}/{entity_id}", params=params)
         return EntityProfileResponse.model_validate(data)
 
     async def related_events(self, event_id: str) -> RelatedEventsResponse:

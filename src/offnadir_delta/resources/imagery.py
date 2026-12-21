@@ -25,6 +25,7 @@ def _params(
     event_aoi: Optional[Sequence[float]] = None,
     event_timestamp: Optional[str] = None,
     event_points: Any = None,
+    as_of: Optional[str] = None,
 ) -> dict[str, Any]:
     if event_point is not None and len(list(event_point)) != 2:
         raise ValueError("event_point must be [lon, lat]")
@@ -40,6 +41,7 @@ def _params(
         "event_aoi": normalize_bbox(event_aoi),
         "event_timestamp": event_timestamp,
         "event_points": points_param(event_points),
+        "as_of": as_of,
     }
 
 
@@ -61,6 +63,7 @@ class ImageryResource:
         event_aoi: Optional[Sequence[float]] = None,
         event_timestamp: Optional[str] = None,
         event_points: Optional[Sequence[Any]] = None,
+        as_of: Optional[str] = None,
     ) -> ImageryResponse:
         """Search satellite scenes over an AOI (metered: ``apiImagerySearch`` tokens).
 
@@ -84,10 +87,17 @@ class ImageryResource:
         Each scene then carries ``point_coverage`` (per place: ``covers`` and ``local_cloud_cover``,
         Sentinel-2 cloud within ~5 km of the place, None when not measured), and ``meta.points`` gives
         per place the number of covering scenes and the clearest one. Same price per request.
+
+        ``as_of`` (ISO 8601 date-time with a time zone) answers from the scenes the catalogue had
+        listed by then: later scenes are left out and the pre/post verdicts, pairs and next look are
+        judged at that time. Each scene's ``catalogued_at`` is when the catalogue listed it, None for
+        ``sentinel-1-rtc`` and NISAR, whose sources do not state it; ``meta.as_of_note`` has the
+        limits and ``meta.as_of_scenes`` the counts. Needs the date range on your plan
+        (``PermissionDeniedError`` without it).
         """
         params = _params(
             bbox, collection, start_date, end_date, cloud_cover_max, limit,
-            event_date, event_point, event_aoi, event_timestamp, event_points,
+            event_date, event_point, event_aoi, event_timestamp, event_points, as_of,
         )
         data = self._client._request("GET", _IMAGERY, params=params)
         return ImageryResponse.model_validate(data)
@@ -111,10 +121,11 @@ class AsyncImageryResource:
         event_aoi: Optional[Sequence[float]] = None,
         event_timestamp: Optional[str] = None,
         event_points: Optional[Sequence[Any]] = None,
+        as_of: Optional[str] = None,
     ) -> ImageryResponse:
         params = _params(
             bbox, collection, start_date, end_date, cloud_cover_max, limit,
-            event_date, event_point, event_aoi, event_timestamp, event_points,
+            event_date, event_point, event_aoi, event_timestamp, event_points, as_of,
         )
         data = await self._client._request("GET", _IMAGERY, params=params)
         return ImageryResponse.model_validate(data)

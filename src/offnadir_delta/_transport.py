@@ -163,12 +163,24 @@ def normalize_bbox(bbox: Optional[Sequence[float]]) -> Optional[list[float]]:
     return [float(v) for v in values]
 
 
-def points_param(points: Any) -> Optional[str]:
+#: Conditions a pass-prediction point can carry besides ``id``/``lat``/``lon``.
+PASS_POINT_CONDITIONS = (
+    "deadline",
+    "deadline_type",
+    "incidence_min",
+    "incidence_max",
+    "sun_elevation_min",
+    "satellites",
+)
+
+
+def points_param(points: Any, conditions: Sequence[str] = ()) -> Optional[str]:
     """``[{"id": "Q-08", "lat": -2.19, "lon": -79.88}, (-0.74, -90.31)]`` → ``"Q-08:-2.19,-79.88;-0.74,-90.31"``.
 
     Each point is a mapping with ``lat``/``lon`` (and an optional ``id``) or a ``(lat, lon)`` pair. A string
     already in that form is sent as-is (the MCP ``full_records`` hand-off writes it that way). The server checks
     the values and names a malformed point in its 400. Shared by ``points`` (passes) and ``event_points`` (imagery).
+    ``conditions`` names the keys sent after a point as ``|key=value`` (passes only); other keys are not sent.
     """
     if points is None:
         return None
@@ -179,7 +191,17 @@ def points_param(points: Any) -> Optional[str]:
         if isinstance(p, dict):
             pid = p.get("id")
             coords = f"{p.get('lat')},{p.get('lon')}"
-            parts.append(f"{pid}:{coords}" if pid not in (None, "") else coords)
+            entry = f"{pid}:{coords}" if pid not in (None, "") else coords
+            for key in conditions:
+                value = p.get(key)
+                if value is None:
+                    continue
+                if isinstance(value, (list, tuple)):
+                    value = ",".join(str(v) for v in value)
+                elif hasattr(value, "isoformat"):
+                    value = value.isoformat()
+                entry += f"|{key}={value}"
+            parts.append(entry)
         else:
             lat, lon = p
             parts.append(f"{lat},{lon}")

@@ -93,3 +93,26 @@ def test_event_points_string_from_the_mcp_handoff_is_sent_as_is(client):
     )
     client.imagery.search(bbox=[0, 0, 1, 1], event_points="a:0.5,0.5")
     assert route.calls.last.request.url.params["event_points"] == "a:0.5,0.5"
+
+
+@respx.mock
+def test_search_sends_as_of_and_types_the_replay(client):
+    # OFF-1810: the scenes the catalogue had listed by a past time.
+    route = respx.get(f"{BASE_URL}/api/v1/imagery").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "meta": {
+                    "count": 1,
+                    "as_of": "2026-12-13T21:13:00.000Z",
+                    "as_of_note": "note",
+                    "as_of_scenes": {"not_yet_catalogued": 2, "catalogue_time_unknown": 0},
+                },
+                "scenes": [{"id": "x", "catalogued_at": "2026-12-13T08:00:00.000Z"}],
+            },
+        )
+    )
+    r = client.imagery.search(bbox=[0, 0, 1, 1], as_of="2026-12-13T21:13:00Z")
+    assert route.calls[-1].request.url.params["as_of"] == "2026-12-13T21:13:00Z"
+    assert r.meta.as_of_scenes == {"not_yet_catalogued": 2, "catalogue_time_unknown": 0}
+    assert r.scenes[0].catalogued_at == "2026-12-13T08:00:00.000Z"

@@ -249,7 +249,7 @@ A complete receiver using only the standard library is in `examples/webhook_rece
 
 ### Measured events (metered per page, by rows returned)
 
-Seven kinds of event are made from a measurement or an official record rather than from reporting.
+Eight kinds of event are made from a measurement or an official record rather than from reporting.
 They appear in `signals.list(categories=[...])` like any other event, and each has a reader that
 returns the values behind it. A record states what was recorded and never a cause.
 

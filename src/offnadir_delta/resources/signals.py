@@ -238,9 +238,9 @@ class SignalsResource:
         ``occurred_at`` / ``localized_at`` are ``None`` when later than ``as_of`` and
         ``development_count`` is always ``None`` (named in the row's ``as_of_withheld``;
         ``developments.thread(id, as_of=...)`` gives the changes recorded by then), and
-        ``reporting.distinct_hosts`` keeps today's value when reports joined after ``as_of``
-        (named in ``as_of_today_values``). Everything else (title, summary, casualties, place
-        name) is today's value. With ``as_of`` the window keeps events whose reporting (first to
+        ``reporting.distinct_hosts`` keeps today's value when reports joined after ``as_of``, and
+        so do ``title`` and ``summary`` (they may have been rewritten from those later reports) —
+        named in ``as_of_today_values``. Everything else (casualties, place name) is today's value. With ``as_of`` the window keeps events whose reporting (first to
         latest report) overlaps it and that existed by then; events created later are left out.
         Without a date range the window is the ``as_of`` day and the day before. Needs the date
         range on the plan (``PermissionDeniedError`` without it); ``meta.as_of_note`` says the rule.

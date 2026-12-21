@@ -7,6 +7,7 @@ from offnadir_delta.models import (
     AnalystJobPending,
     MonitoredArea,
     MonitoredAreasResponse,
+    PassesResponse,
     Usage,
 )
 
@@ -75,3 +76,31 @@ def test_analyst_job_types_progress_and_quality():
     )
     assert job.result_quality == {"status": "partial"}
     assert not job.model_extra
+
+
+def test_passes_meta_reads_the_counts_and_what_was_not_covered():
+    page = PassesResponse.model_validate(
+        {
+            "passes": [
+                {
+                    "satellite": "SENTINEL-1A",
+                    "incidence_deg": 36.2,
+                    "acquisition_history": {"state": "on_observed_cycle", "lookback_days": 60},
+                }
+            ],
+            "meta": {
+                "target": {"lat": 26.5, "lon": 56.2},
+                "total_passes": 14,
+                "by_family": {"sentinel-1": 14},
+                "not_covered": ["alos-2"],
+                "geometry_only": True,
+                "tokens": {"charged": 1, "remaining": 99, "used_before": 0, "used_after": 1},
+            },
+        }
+    )
+    assert page.meta is not None
+    assert page.meta.total_passes == 14 and page.meta.by_family == {"sentinel-1": 14}
+    assert page.meta.not_covered == ["alos-2"]
+    assert page.passes[0].incidence_deg == 36.2
+    assert page.tokens is not None and page.tokens.used_after == 1
+    assert not page.meta.model_extra and not page.passes[0].model_extra

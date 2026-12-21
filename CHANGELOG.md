@@ -5,6 +5,68 @@ All notable changes to this project are documented here. This project adheres to
 
 ## [Unreleased]
 
+## [6.11.0] - 2026-12-20
+
+### Added
+
+- `SignalsPage.declared_targets` and `meta.declared_targets` (`signals.list`): targets a government or armed group, as reported,
+  said it will or may attack, apart from the events. Statements, not events; no threat level; not an official advisory.
+- `collection.priority(first_reported_since=...)` (and async): only events first reported at or after that time. Each target now
+  carries `first_reported_at`, `occurred_at`, `occurred_at_precision` and `occurred_at_unknown` (why `occurred_at` is `None`:
+  `not_stated`, `not_measured` or `withheld_by_plan`), so older events still being covered no longer read as new ones.
+- `collection.passes(points=[...])`: a point can carry conditions — `deadline`, `deadline_type` (`collection` or `delivery`),
+  `incidence_min`, `incidence_max`, `sun_elevation_min`, `satellites`. Its result then has `matches`: the three soonest passes
+  that meet them and can still be ordered, with the number left out per reason, and `first_by_family`: the first pass of each
+  satellite family that meets them (`None` when none does), so a family absent from the three is not read as having none.
+  `PassesResponse.delivery_terms` holds the delivery times the operators publish, when a point has a delivery deadline.
+- `entities.get(entity_id, as_of=...)` (and async): read a place's history as it stood at that time — only events
+  recorded by then, with later report times withheld. Each event now carries `first_reported_at` and, on plans with the
+  event facts, `occurred_at` / `occurred_at_precision`; `EntityProfileResponse.as_of` and `.as_of_note` report the replay.
+- `imagery.search(as_of=...)` and `collection.plan(as_of=...)` (and async): answer from the scenes the catalogue had listed by
+  that time. `Scene.catalogued_at` is when the catalogue listed a scene (None for `sentinel-1-rtc` and NISAR);
+  `ImageryMeta.as_of`, `.as_of_note`, `.as_of_scenes` and `ImageryPlanStep.as_of_scenes` report the replay.
+
+Fields the server already returned that were only in `model_extra`, now typed:
+
+- `PassesResponse.meta` is a `PassesMeta`: `total_passes`, `by_family`, `target`, `window`, `covered_families`, `not_covered`,
+  `as_of` and the rest. (The OpenAPI document listed `total_passes` and `by_family` beside `passes`; they are in `meta`.)
+- `SatellitePass.incidence_deg` and `.acquisition_history`.
+- `ImageryMeta.catalog_truncated`: `pre` / `post` true when that side of the event filled its catalogue page (`None` when neither did,
+  or when the search was not split around an event).
+- `Watch.vessel`, `.route`, `.seed_evidence` and `.changed_at`; `WatchResponse.reopened` and `.next_passes`.
+- `Entity.wikidata_id`, `.name_basis`, `.local_name`, `.jurisdiction` and `.match`.
+- `RelatedEventsResponse.plan_lock` and `MonitoredAreaResponse.watch_id`.
+- `TokenInfo.allocation`, `.used_before`, `.used_after`, `.cached`, `.charge_status`, `.charge_reason` and
+  `.maximum_promised` (Analyst runs); `AggMeta.window_clamp`; `AnalystBrief.meta.job_id`.
+
+### Changed (server-side)
+
+- `imagery.search(event_points=...)` with an event date: each entry of `ImageryMeta.points` also carries `post_scenes_covering` and
+  `latest_post_scene_id`, `latest_post_datetime`, `latest_post_cloud_cover`, `latest_post_cloud_basis` — the newest covering scene
+  after the event whatever its cloud, kept in `scenes` within `limit`. They are `None` without an event date. When
+  `ImageryMeta.catalog_truncated` has `post` true, the count is a lower bound and a later scene may exist.
+- `signals.list()`: an event whose reporting names only a county or district up to about 120 km across now has a point at its centre
+  (`Signal.point_basis` `area_centroid`, `stage_reason` `located_to_named_county`, `precision_km` half its extent, at least 5 km). Before, a
+  bbox search listed it only in `country_level_signals`.
+- `collection.plan(event_timestamp=...)`: a value without a zone (`2026-12-06T04:00:00`) is read as UTC; before, the server
+  read it in its own time zone. A time more than 24 hours outside `event_date` at the event location is refused with 400
+  before any charge; a time within 24 hours of that local day is accepted. The docstring now says so.
+- `developments.thread()` (`get_event_thread`) can carry `open_data`: the Vantor Open Data Program releases for the event's place and
+  time, with the license (CC BY-NC 4.0) and who can use it (`None` while the server has the lookup off). `copernicus_ems` and
+  `disaster_charter` also cover accident or infrastructure events whose title reports an explosion that is not an attack
+  (`disaster_charter.hazards` can be `["explosion"]`, matched to the Charter's Explosive event activations).
+
+- `signals.list(as_of=...)`: `Signal.as_of_today_values` now also names `title` and `summary` when reports joined the
+  event after `as_of` — they may have been rewritten from those later reports, so a number in the title may be later than
+  `as_of`. Before, only `reporting.distinct_hosts` was named there. The type is unchanged (`Optional[List[str]]`).
+- `developments.thread(...)`: for a volcano in Japan, `result["official_alerts"]` now also lists the JMA ash forecasts
+  (scheduled, flash, detailed) and observation reports on eruptions. Each entry of `issuances` carries `ash_forecast`
+  (`valid_until`, `periods` with direction and distance) or `plume` (direction, height, time) in JMA's own words.
+  `jma_ashfall_forecasts` and `jma_volcanic_observation_reports` are in `not_checked` only when they could not be read.
+- `Signal.precision_km` with `point_basis` `named_waterway`: when the reports say only a direction from the strait or canal
+  ("south of the Strait of Hormuz"), it is the waterway's full extent (about 212 km for Hormuz) instead of half. The
+  docstring now says so.
+
 ## [6.10.0] - 2026-12-15
 
 ### Added

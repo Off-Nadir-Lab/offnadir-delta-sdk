@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Optional, Sequence
 
-from .._transport import normalize_bbox, points_param
+from .._transport import PASS_POINT_CONDITIONS, normalize_bbox, points_param
 from ..models import (
     ImageryPlanResponse,
     ObservabilityResponse,
@@ -40,12 +40,14 @@ def _plan_params(
     event_date: Optional[str],
     required_detail: Optional[str],
     event_timestamp: Optional[str] = None,
+    as_of: Optional[str] = None,
 ) -> dict[str, Any]:
     return {
         "event_id": event_id,
         "analysis_goal": analysis_goal,
         "event_date": event_date,
         "event_timestamp": event_timestamp,
+        "as_of": as_of,
         "required_detail": required_detail,
     }
 
@@ -57,9 +59,11 @@ def _rank_params(
     categories: Optional[Sequence[str]],
     min_geoint_level: Optional[int],
     top_n: Optional[int],
+    first_reported_since: Optional[str] = None,
 ) -> dict[str, Any]:
     return {
         "bbox": normalize_bbox(bbox) if bbox is not None else None,
+        "first_reported_since": first_reported_since,
         "start_date": start_date,
         "end_date": end_date,
         "categories": _csv(categories),
@@ -102,7 +106,7 @@ def _passes_params(
         "satellites": _csv(satellites),
         "max_passes": max_passes,
         "as_of": as_of,
-        "points": points_param(points),
+        "points": points_param(points, PASS_POINT_CONDITIONS),
     }
 
 
@@ -118,6 +122,7 @@ class CollectionResource:
         event_date: Optional[str] = None,
         required_detail: Optional[str] = None,
         event_timestamp: Optional[str] = None,
+        as_of: Optional[str] = None,
     ) -> ImageryPlanResponse:
         """The deterministic SAR+optical plan for ONE event (metered).
 
@@ -136,9 +141,17 @@ class CollectionResource:
         ``event_timestamp`` (optional, ISO 8601) is the event's time when you know it:
         scenes from the event day are then before or after by time instead of
         ``same_day_unknown``. It is enough on its own; ``event_date`` may be omitted.
+        A value without a zone (``2026-12-06T04:00:00``) is read as UTC. A value without a
+        time of day, or one more than 24 hours outside ``event_date`` at the event location
+        (the local calendar day there), is refused with 400 before any charge; a time within
+        24 hours of that day is accepted, because the UTC day and the local day differ.
+
+        ``as_of`` (optional, ISO 8601 date-time with a time zone) plans from the scenes the
+        catalogue had listed by then; the event itself is today's record. Counts are in each step's
+        ``as_of_scenes``. Needs the date range on your plan, as in ``imagery.search(as_of=...)``.
         """
         params = _plan_params(
-            event_id, analysis_goal, event_date, required_detail, event_timestamp
+            event_id, analysis_goal, event_date, required_detail, event_timestamp, as_of
         )
         data = self._client._request("GET", _PLAN, params=params)
         return ImageryPlanResponse.model_validate(data)
@@ -152,9 +165,17 @@ class CollectionResource:
         categories: Optional[Sequence[str]] = None,
         min_geoint_level: Optional[int] = None,
         top_n: Optional[int] = None,
+        first_reported_since: Optional[str] = None,
     ) -> PriorityResponse:
-        """Where observation is most worthwhile, and what satellite class it needs (metered)."""
-        params = _rank_params(bbox, start_date, end_date, categories, min_geoint_level, top_n)
+        """Where observation is most worthwhile, and what satellite class it needs (metered).
+
+        The date window selects by last report, so older events still being covered appear in it.
+        ``first_reported_since`` (ISO 8601 with offset) keeps only events first reported at or after
+        that time; without ``start_date`` the window then starts on that day.
+        """
+        params = _rank_params(
+            bbox, start_date, end_date, categories, min_geoint_level, top_n, first_reported_since
+        )
         data = self._client._request("GET", _PRIORITY, params=params)
         return PriorityResponse.model_validate(data)
 
@@ -217,6 +238,15 @@ class CollectionResource:
         e.g. your order number) or a ``(lat, lon)`` pair. The response then carries ``points``
         (one dict per point with ``first_passes``: the first opportunity of each family there)
         instead of ``passes``. Billed per point, the same as one call per point.
+
+        A point mapping can also carry conditions: ``deadline`` (a ``datetime`` with a time zone or
+        an ISO 8601 string), ``deadline_type`` (``"collection"``, the default, or ``"delivery"``),
+        ``incidence_min`` / ``incidence_max``, ``sun_elevation_min`` (optical only) and
+        ``satellites`` (families for that point). It then also has ``matches``: the three soonest
+        passes that meet them and can still be ordered, ``total``, and ``omitted`` (the others,
+        counted by reason). For a delivery deadline, ``delivery["status"]`` on a match is
+        ``"unknown"`` when the operator publishes no delivery time. Set ``end_date`` when the
+        deadline is more than 48 hours away (``deadline_beyond_window`` says when it was not covered).
         """
         params = _passes_params(lat, lon, bbox, start_date, end_date, satellites, max_passes, as_of, points)
         return PassesResponse.model_validate(self._client._request("GET", _PASSES, params=params))
@@ -234,9 +264,10 @@ class AsyncCollectionResource:
         event_date: Optional[str] = None,
         required_detail: Optional[str] = None,
         event_timestamp: Optional[str] = None,
+        as_of: Optional[str] = None,
     ) -> ImageryPlanResponse:
         params = _plan_params(
-            event_id, analysis_goal, event_date, required_detail, event_timestamp
+            event_id, analysis_goal, event_date, required_detail, event_timestamp, as_of
         )
         data = await self._client._request("GET", _PLAN, params=params)
         return ImageryPlanResponse.model_validate(data)
@@ -250,8 +281,11 @@ class AsyncCollectionResource:
         categories: Optional[Sequence[str]] = None,
         min_geoint_level: Optional[int] = None,
         top_n: Optional[int] = None,
+        first_reported_since: Optional[str] = None,
     ) -> PriorityResponse:
-        params = _rank_params(bbox, start_date, end_date, categories, min_geoint_level, top_n)
+        params = _rank_params(
+            bbox, start_date, end_date, categories, min_geoint_level, top_n, first_reported_since
+        )
         data = await self._client._request("GET", _PRIORITY, params=params)
         return PriorityResponse.model_validate(data)
 

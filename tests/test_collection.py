@@ -55,6 +55,9 @@ PRIORITY = {
                 "rs_level": "GSD<10m",
                 "importance": 0.82,
                 "stage": "pinpointed",
+                "first_reported_at": "2026-07-28T03:00:00Z",
+                "occurred_at": None,
+                "occurred_at_unknown": "not_stated",
                 "distinct_hosts": 12,
             },
             {
@@ -225,6 +228,29 @@ def test_passes_sends_as_of(client):
 
 
 @respx.mock
+def test_passes_sends_point_conditions(client):
+    """OFF-1599: conditions go out as ``|key=value``; a key that is not a condition is not sent."""
+    from datetime import datetime, timezone
+
+    route = respx.get(f"{BASE_URL}/api/v1/passes").mock(
+        return_value=httpx.Response(200, json={"points": [], "delivery_terms": {"iceye": {"operator": "ICEYE"}}})
+    )
+    res = client.collection.passes(
+        points=[
+            {
+                "id": "Q-05", "lat": 2.5, "lon": 73.3, "name": "ignored",
+                "deadline": datetime(2026, 12, 14, 6, tzinfo=timezone.utc), "deadline_type": "delivery",
+                "incidence_min": 20, "satellites": ["iceye", "umbra"],
+            }
+        ]
+    )
+    assert route.calls.last.request.url.params["points"] == (
+        "Q-05:2.5,73.3|deadline=2026-12-14T06:00:00+00:00|deadline_type=delivery|incidence_min=20|satellites=iceye,umbra"
+    )
+    assert res.delivery_terms["iceye"]["operator"] == "ICEYE"
+
+
+@respx.mock
 def test_passes_sends_points(client):
     # OFF-971: several points in one call — serialised as "id:lat,lon;lat,lon", points[] read back
     body = {"points": [{"id": "Q-08", "total_passes": 3, "first_passes": [{"satellite": "SKYSAT-C12"}]}], "passes": []}
@@ -299,3 +325,17 @@ def test_priority_types_vhr_held_for_location():
     assert res.targets[0].vhr_held_for_location is True
     assert "vhr_held_for_location" not in (res.targets[0].model_extra or {})
     assert "vhr_held_for_location" not in (res.priority.model_extra or {})
+
+
+@respx.mock
+def test_plan_sends_as_of(client):
+    # OFF-1810: plan from the scenes the catalogue had listed by then.
+    route = respx.get(f"{BASE_URL}/api/v1/collection/plan").mock(
+        return_value=httpx.Response(200, json=PLAN)
+    )
+    client.collection.plan(
+        event_id="8f2a1c44-9b3e-4d1a-8f6c-2f0b7d9e5a31",
+        analysis_goal="damage_assessment",
+        as_of="2026-12-13T21:13:00Z",
+    )
+    assert route.calls[-1].request.url.params["as_of"] == "2026-12-13T21:13:00Z"

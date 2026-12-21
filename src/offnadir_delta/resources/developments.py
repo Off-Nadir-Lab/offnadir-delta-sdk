@@ -200,13 +200,16 @@ class DevelopmentsResource:
         ``first_id``, ``name``, ``headline``, ``state``, ``areas``, ``url``), ``checked_window``,
         ``history`` and ``not_checked`` (provincial or state agencies, other countries'
         agencies, marine advisories, the alert text). Japan (``source`` ``jma``): JMA volcano
-        information within 30 km, weather warnings and advisories for the municipality matched
+        information within 30 km (``issuances[].plume``: direction and height in observation
+        reports on eruptions; ``issuances[].ash_forecast``: direction and distance per period in
+        ash forecasts), weather warnings and advisories for the municipality matched
         from the place name (``place_match``; ``issuances[].status`` as JMA issued it) and
         typhoon information within 500 km (``typhoon``). ``None`` when not looked up;
         ``status == "outside_retention"`` when the event is older than the source keeps;
         ``status == "unavailable"`` when the lookup failed.
 
-        ``result["copernicus_ems"]``: for a natural disaster event in any country, the Copernicus
+        ``result["copernicus_ems"]``: for a natural disaster event in any country (and an accident
+        or infrastructure event whose title reports a non-attack explosion), the Copernicus
         EMS Rapid Mapping activations whose mapped area contains the event point or lies within
         ``near_km`` — ``activations`` (``code`` such as ``EMSR935``, ``name``, ``match``,
         ``distance_km``, ``areas``, ``extent_available``, ``products`` with ``kind``, ``produced``,
@@ -217,7 +220,8 @@ class DevelopmentsResource:
         up; ``status == "unavailable"`` when the lookup failed.
 
         ``result["disaster_charter"]``: for a natural disaster event whose country and kind of
-        hazard are known, the International Charter Space and Major Disasters activations for the
+        hazard are known (or an accident or infrastructure event whose title reports a non-attack
+        explosion, hazard ``"explosion"``), the International Charter Space and Major Disasters activations for the
         same country and a compatible hazard at that time — ``activations`` (``id``, ``title``,
         ``types``, ``location``, ``activated_at``, ``status``, ``requestor``, ``match`` (always
         ``"same_country_hazard_time"``: matched by country, not area), ``products_count``,
@@ -248,6 +252,19 @@ class DevelopmentsResource:
         year. ``not_checked`` names the area flown, unnamed events, commercial open data and other
         agencies' imagery. ``None`` when not looked up; ``status == "unavailable"`` when the
         lookup failed.
+
+        ``result["open_data"]``: for the same events as ``copernicus_ems``, the commercial
+        open-data imagery releases of the Vantor Open Data Program (formerly Maxar Open Data)
+        whose release areas contain the event point or lie within ``near_km`` of it and whose
+        event date falls near the event window — ``releases`` (``id``, ``title``, ``event_date``,
+        ``imagery_from``, ``imagery_to``, ``match`` (``"inside_area"`` or ``"near_area"``: matched
+        by the release's area boxes, not by each image), ``distance_km``, ``areas``, ``url`` the
+        STAC collection, ``browse_url``, ``license``), ``program`` (``name``, ``url``,
+        ``activation`` and ``license`` with ``id`` ``"CC-BY-NC-4.0"`` and ``who_can_use``:
+        non-commercial use with attribution), ``window`` and ``source``. An empty list means no
+        release was listed for that place and time when checked. ``not_checked`` names other
+        operators' programs, image footprints and releases after the check. ``None`` when not
+        looked up; ``status == "unavailable"`` when the catalog could not be read.
 
         ``result["road_inventory"]``: for a U.S. natural disaster event with a point, the bridges
         and road sections within ``radius_km`` (5 km) of the event point as the Federal Highway

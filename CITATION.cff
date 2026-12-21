@@ -9,7 +9,7 @@ authors:
     affiliation: Off-Nadir Lab
 repository-code: "https://github.com/Off-Nadir-Lab/offnadir-delta-sdk"
 url: "https://offnadir-delta.com"
-license: Apache-2.0
+license: "Apache-2.0"
 keywords:
   - "event-intelligence"
   - "geoint"
@@ -18,5 +18,5 @@ keywords:
   - "osint"
   - "satellite"
   - "stac"
-version: "6.10.0"
-date-released: "2026-12-15"
+version: "6.11.0"
+date-released: "2026-12-21"
